@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Polling Interaktif dengan Suara MP3</title>
+    <!-- WAJIB OFFLINE: Pastikan file xlsx.full.min.js sudah didownload dan ada di folder yang sama -->
+    <link rel="icon" type="image/png" href="sholat.png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; padding: 25px; border-radius: 20px; text-align: center; width: 900px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        .poll-img { width: 250px; height: 80px; object-fit: contain; margin-bottom: 5px; }
+        #live-date { font-size: 18px; color: #555; margin-bottom: 5px; font-weight: 600; background: #f9f9f9; padding: 5px; border-radius: 8px; display: inline-block; }
+        h2 { font-size: 50px; color: #333; margin-bottom: 5px; }
+        .btn-group { display: flex; justify-content: space-around; margin-bottom: 25px; }
+        button { border: none; padding: 36px 90px; border-radius: 50px; font-weight: bold; cursor: pointer; transition: 0.3s; font-size: 50px; }
+        
+        .btn-yes { background-color: #4CAF50; color: white; }
+        .btn-yes:hover { background-color: #45a049; transform: scale(1.05); }
+        .btn-no { background-color: #f44336; color: white; }
+        .btn-no:hover { background-color: #da190b; transform: scale(1.05); }
+        
+        .stat-row { margin-bottom: 15px; text-align: left; }
+        .label-group { display: flex; justify-content: space-between; font-size: 14px; font-weight: bold; margin-bottom: 5px; }
+        .bar-bg { background: #e0e0e0; height: 12px; border-radius: 10px; overflow: hidden; }
+        .bar-fill { height: 100%; width: 0%; transition: width 0.6s cubic-bezier(0.17, 0.67, 0.83, 0.67); }
+        
+        .total-info { font-size: 14px; color: #777; margin-top: 15px; border-top: 1px solid #eee; padding-top: 15px; }
+        
+        .action-group { display: flex; justify-content: space-between; align-items: center; margin-top: 15px; }
+        .reset-btn { cursor: pointer; font-size: 12px; text-decoration: underline; font-weight: bold; transition: 0.2s; }
+        .reset-btn:hover { opacity: 0.7; }
+        .export-btn { background-color: #217346; color: white; padding: 10px 15px; border-radius: 8px; border: none; font-size: 14px; font-weight: bold; cursor: pointer; transition: 0.2s;}
+        .export-btn:hover { background-color: #1a5c37; }
+    </style>
+</head>
+<body>
+
+<audio id="audioSudah" src="sudah.mp3" preload="auto"></audio>
+<audio id="audioTidak" src="tidak.mp3" preload="auto"></audio>
+<!-- <audio id="audioReset" src="click.mp3" preload="auto"></audio> -->
+
+<div class="card">
+    <img src="LOGO.png" alt="Logo sekolah" class="poll-img"><br>
+
+    <div id="live-date">Memuat tanggal...</div><br>
+    <h2>Apakah kamu sudah Shalat Shubuh?</h2><br>
+
+    <div class="btn-group">
+        <button class="btn-yes" onclick="vote('yes')">SUDAH</button>
+        <button class="btn-no" onclick="vote('no')">TIDAK</button>
+    </div>
+
+    <div class="stat-row">
+        <div class="label-group">
+            <span>YANG SUDAH SHALAT SHUBUH 👍</span>
+            <span id="txt-yes">0 (0%)</span>
+        </div>
+        <div class="bar-bg"><div id="fill-yes" class="bar-fill" style="background:#4CAF50"></div></div>
+    </div>
+
+    <div class="stat-row">
+        <div class="label-group">
+            <span>BESOK LAGI JANGAN LUPA SHALAT SHUBUH </span>
+            <span id="txt-no">0 (0%)</span>
+        </div>
+        <div class="bar-bg"><div id="fill-no" class="bar-fill" style="background:#f44336"></div></div>
+    </div>
+
+    <div class="total-info">Total Partisipan Hari Ini: <span id="total">0</span></div>
+    
+    <div class="action-group">
+        <div style="display: flex; flex-direction: column; gap: 8px; text-align: left;">
+            <span class="reset-btn" onclick="resetToday()" style="color: #f57c00;">↻ Reset Data Hari Ini Saja</span>
+            <span class="reset-btn" onclick="resetData()" style="color: #f44336;">⚠ Reset Seluruh Riwayat</span>
+        </div>
+        <button class="export-btn" onclick="exportToExcel()">📥 Unduh Rekap Excel Baru (.xlsx)</button>
+    </div>
+</div>
+
+<script>
+    // Hapus script LocalStorage dan ganti dengan komunikasi API
+    function getTodayDate() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    async function updateUI() {
+        const today = getTodayDate();
+        try {
+            // Tarik data dari Vercel Serverless Function
+            const response = await fetch(`/api/rekap?tanggal=${today}`);
+            const result = await response.json();
+            
+            const hariIni = result.hariIni;
+            const total = hariIni.sudah + hariIni.tidak;
+            const pYes = total === 0 ? 0 : Math.round((hariIni.sudah / total) * 100);
+            const pNo = total === 0 ? 0 : Math.round((hariIni.tidak / total) * 100);
+
+            document.getElementById('txt-yes').innerText = `${hariIni.sudah} (${pYes}%)`;
+            document.getElementById('txt-no').innerText = `${hariIni.tidak} (${pNo}%)`;
+            document.getElementById('total').innerText = total;
+            document.getElementById('fill-yes').style.width = pYes + '%';
+            document.getElementById('fill-no').style.width = pNo + '%';
+            
+            // Console log untuk melihat total bulan ini (bisa dimunculkan di UI nantinya jika perlu)
+            console.log("Rekap Bulanan:", result.bulanIni);
+            
+        } catch (error) {
+            console.error("Gagal menarik data database:", error);
+        }
+    }
+
+    async function vote(type) {
+        const today = getTodayDate();
+        
+        // Putar audio langsung agar respon terasa instan di perangkat
+        const audioId = type === 'yes' ? 'audioSudah' : 'audioTidak';
+        const audio = document.getElementById(audioId);
+        if (audio) {
+            audio.currentTime = 0;
+            audio.play().catch(e => console.log("Audio diblokir:", e));
+        }
+
+        try {
+            // Tembak data ke database
+            await fetch('/api/vote', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: type, tanggal: today })
+            });
+            
+            // Perbarui UI setelah data masuk
+            updateUI();
+        } catch (error) {
+            console.error("Gagal menyimpan vote:", error);
+        }
+    }
+
+    function handleTimeTick() {
+        const skrg = new Date();
+        const opsi = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+        document.getElementById('live-date').innerText = skrg.toLocaleString('id-ID', opsi);
+    }
+    setInterval(handleTimeTick, 1000);
+
+    // Inisialisasi awal
+    updateUI();
+    handleTimeTick();
+</script>
+
+</body>
+</html>
